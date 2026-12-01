@@ -34,6 +34,8 @@ import {
   type ProfileFieldsValue,
 } from "../components/ProfileFields";
 import { useCurrentProfile } from "../lib/useCurrentProfile";
+import { track } from "../lib/analytics";
+import { PRIVACY_POLICY_URL } from "../lib/links";
 
 // ─── Inline icon helpers ──────────────────────────────────────────────────────
 
@@ -222,25 +224,45 @@ export function Profile({
             </p>
           )}
 
-          <div className="flex items-center gap-[var(--space-3)]">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => onSave?.()}
-              disabled={saving}
+          <div className="flex w-full items-center justify-between gap-[var(--space-3)]">
+            <a
+              href={PRIVACY_POLICY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={
+                "font-[family-name:var(--font-body)] font-normal " +
+                "text-[length:var(--font-size-body2)] leading-[var(--line-height-body2)] " +
+                "tracking-[var(--letter-spacing-body2)] " +
+                "text-[color:var(--color-neutral-700)] underline-offset-2 " +
+                "transition-colors hover:text-[color:var(--color-neutral-900)] hover:underline " +
+                "focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 " +
+                "focus-visible:outline-[var(--color-primary-700)]"
+              }
+              style={{ fontVariationSettings: "'opsz' 14" }}
             >
-              Save changes
-            </Button>
-            {onSignOut !== undefined && (
+              Privacy Policy
+            </a>
+
+            <div className="flex items-center gap-[var(--space-3)]">
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={onSignOut}
+                onClick={() => onSave?.()}
                 disabled={saving}
               >
-                Sign out
+                Save changes
               </Button>
-            )}
+              {onSignOut !== undefined && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onSignOut}
+                  disabled={saving}
+                >
+                  Sign out
+                </Button>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -260,6 +282,14 @@ export function Profile({
 interface ProfileModalInnerProps {
   initialValue: ProfileFieldsValue;
   userName?: string;
+  /**
+   * Whether onboarding was already complete when the modal opened. Saving a
+   * major plus at least one interest makes `users.updateProfile` auto-stamp
+   * `onboardingCompletedAt`, so for a not-yet-onboarded user this modal is a
+   * way to finish without ever walking the wizard. That's a skip, and the
+   * funnel needs to see it.
+   */
+  wasOnboarded: boolean;
   onDismiss: () => void;
   onSignOut: () => void;
 }
@@ -272,6 +302,7 @@ interface ProfileModalInnerProps {
 function ProfileModalInner({
   initialValue,
   userName,
+  wasOnboarded,
   onDismiss,
   onSignOut,
 }: ProfileModalInnerProps) {
@@ -295,12 +326,22 @@ function ProfileModalInner({
     setError(null);
     setSaving(true);
     try {
+      // `null` means "clear it". An `undefined` field is dropped from the
+      // mutation args, which the server reads as "leave unchanged".
       await updateProfile({
-        major: value.major,
+        major: value.major ?? null,
         gradYear: value.gradYear,
-        minor: value.minor,
+        minor: value.minor ?? null,
         interests: value.interests,
       });
+      // Mirrors the auto-complete rule in `users.updateProfile`.
+      const completesOnboarding =
+        typeof value.major === "string" &&
+        value.major.length > 0 &&
+        value.interests.length > 0;
+      if (!wasOnboarded && completesOnboarding) {
+        track("onboarding_skipped", { at_step: 1, via: "profile_modal" });
+      }
       setSaving(false);
       setSaved(true);
       // Show "Saved" briefly (~600ms), then dismiss the modal.
@@ -344,7 +385,7 @@ export function ProfileModalRoute({
   /** Called when the modal should close (× / backdrop click / save complete). */
   onDismiss: () => void;
 }) {
-  const { user, profile, loading } = useCurrentProfile();
+  const { user, profile, loading, isOnboarded } = useCurrentProfile();
   const { signOut } = useAuthActions();
   const navigate = useNavigate();
 
@@ -384,6 +425,7 @@ export function ProfileModalRoute({
       key={innerKey}
       initialValue={initialValue}
       userName={userName}
+      wasOnboarded={isOnboarded}
       onDismiss={onDismiss}
       onSignOut={handleSignOut}
     />

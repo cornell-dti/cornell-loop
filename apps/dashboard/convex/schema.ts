@@ -28,6 +28,13 @@ export default defineSchema({
     avatarUrl: v.optional(v.string()),
     coverImageUrl: v.optional(v.string()),
     description: v.string(),
+    // Abbreviations students actually type ("WICC", "SWIB", "URMC"), which
+    // often appear nowhere in the org's written-out name.
+    aliases: v.optional(v.array(v.string())),
+    // `aliases` joined with spaces, because a search index covers one string
+    // field rather than an array. Written alongside `aliases` on every path
+    // that sets it; never edited on its own.
+    aliasSearch: v.optional(v.string()),
     tags: v.array(v.string()),
     websiteUrl: v.optional(v.string()),
     email: v.optional(v.string()),
@@ -51,7 +58,8 @@ export default defineSchema({
     .index("by_slug", ["slug"])
     .index("by_seed", ["isSeed"])
     .searchIndex("search_orgs_name", { searchField: "name" })
-    .searchIndex("search_orgs_desc", { searchField: "description" }),
+    .searchIndex("search_orgs_desc", { searchField: "description" })
+    .searchIndex("search_orgs_aliases", { searchField: "aliasSearch" }),
 
   // AI-proposed org profile fields, built from an org's listserv mail. Nothing
   // here reaches `orgs` until an admin publishes it — the same draft-first
@@ -265,6 +273,11 @@ export default defineSchema({
     // address. Purely additive; unset for every existing row until an admin
     // sets it by hand (no admin UI for this yet).
     isPrimary: v.optional(v.boolean()),
+    // Set when an admin files this row away from the Join tab's working list:
+    // a dead or spam list that should stop competing for attention without
+    // being rejected outright, since rejecting also stops its mail being
+    // attributed. Unset means "not archived".
+    joinArchivedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -295,10 +308,15 @@ export default defineSchema({
       v.literal("new"),
       v.literal("parsed"),
       v.literal("ignored"),
+      // Older than the staleness cutoff; swept out of the ready queue.
+      v.literal("stale"),
       v.literal("failed"),
     ),
     parseError: v.optional(v.string()),
     confirmationClearedAt: v.optional(v.number()),
+    // Set when an admin requeues the message, exempting it from the
+    // stale-email sweep.
+    staleKeptAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_gmail_message_id", ["gmailMessageId"])
@@ -356,6 +374,10 @@ export default defineSchema({
     httpStatus: v.optional(v.number()),
     subscribeUrl: v.optional(v.string()),
     error: v.optional(v.string()),
+    // What the subscribe form actually replied, as text. A web-form attempt
+    // can only be diagnosed from the page the server returned, and the status
+    // code is 200 whether or not the submission was accepted.
+    responseExcerpt: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_listserv", ["listservId"])
@@ -473,6 +495,9 @@ export default defineSchema({
         ),
       }),
     ),
+    // Years the email stated without a month/day ("2027–2028 program"), kept
+    // so staleness checks don't read a year-only timeline as "no date".
+    statedYears: v.optional(v.array(v.number())),
     isRecurring: v.boolean(),
     recurrenceNote: v.optional(v.string()), // "Every Wednesday 5-6:30pm"
 
@@ -533,9 +558,24 @@ export default defineSchema({
     visibility: v.optional(
       v.union(v.literal("draft"), v.literal("published"), v.literal("hidden")),
     ),
+    // When the source email arrived, copied from the message so staleness
+    // checks over a whole draft backlog needn't read every email body.
+    sourceReceivedAt: v.optional(v.number()),
+    // Set when the passed-draft sweep hid this row, so the admin page can list
+    // exactly what was auto-archived (as opposed to hidden by hand).
+    autoHiddenAt: v.optional(v.number()),
+    // Set when an admin restores an auto-hidden draft: the sweep must not
+    // hide it again.
+    keptActiveAt: v.optional(v.number()),
     parseConfidence: v.optional(v.number()),
     parseWarnings: v.optional(v.array(v.string())),
     dedupeKey: v.optional(v.string()),
+    // Set when this draft looks like a second telling of an event the same org
+    // already has — a reminder email, or a re-announcement with a reworded
+    // title. The draft is still stored and reviewable; an admin decides.
+    duplicateOfId: v.optional(v.id("events")),
+    /** What matched, e.g. `same day as "WICC GBM"`. Shown on the Publish tab. */
+    duplicateReason: v.optional(v.string()),
     createdAt: v.optional(v.number()),
     updatedAt: v.optional(v.number()),
   })
@@ -544,6 +584,7 @@ export default defineSchema({
     .index("by_listserv_id", ["listservId"])
     .index("by_organization", ["organizationId"])
     .index("by_visibility", ["visibility"])
+    .index("by_auto_hidden", ["autoHiddenAt"])
     .index("by_dedupe_key", ["dedupeKey"])
     .index("by_section", ["listservSection"])
     .index("by_event_type", ["eventType"])

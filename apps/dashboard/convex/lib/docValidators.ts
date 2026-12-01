@@ -18,6 +18,8 @@ export const orgDocValidator = v.object({
   avatarUrl: v.optional(v.string()),
   coverImageUrl: v.optional(v.string()),
   description: v.string(),
+  aliases: v.optional(v.array(v.string())),
+  aliasSearch: v.optional(v.string()),
   tags: v.array(v.string()),
   websiteUrl: v.optional(v.string()),
   email: v.optional(v.string()),
@@ -108,6 +110,7 @@ export const listservDocValidator = v.object({
   notes: v.optional(v.string()),
   lastReceivedAt: v.optional(v.number()),
   isPrimary: v.optional(v.boolean()),
+  joinArchivedAt: v.optional(v.number()),
   createdAt: v.number(),
   updatedAt: v.number(),
 });
@@ -183,6 +186,7 @@ export const joinAttemptDocValidator = v.object({
   httpStatus: v.optional(v.number()),
   subscribeUrl: v.optional(v.string()),
   error: v.optional(v.string()),
+  responseExcerpt: v.optional(v.string()),
   createdAt: v.number(),
 });
 
@@ -319,6 +323,7 @@ export const parsedItemValidator = v.object({
   eventType: eventTypeValidator,
   hosts: v.array(eventHostValidator),
   dates: v.array(eventDateValidator),
+  statedYears: v.optional(v.array(v.number())),
   isRecurring: v.boolean(),
   recurrenceNote: v.optional(v.string()),
   location: v.optional(eventLocationValidator),
@@ -327,6 +332,11 @@ export const parsedItemValidator = v.object({
   tags: v.array(v.string()),
   targetAudience: v.optional(targetAudienceValidator),
   perks: v.array(perkValidator),
+  // Scored per item rather than per message (see lib/parseQuality.ts): one
+  // newsletter routinely yields one well-specified event and one vague
+  // mention, and a shared score described neither.
+  confidence: v.number(),
+  warnings: v.array(v.string()),
 });
 
 export const eventDocValidator = v.object({
@@ -344,6 +354,7 @@ export const eventDocValidator = v.object({
   eventType: eventTypeValidator,
   hosts: v.array(eventHostValidator),
   dates: v.array(eventDateValidator),
+  statedYears: v.optional(v.array(v.number())),
   isRecurring: v.boolean(),
   recurrenceNote: v.optional(v.string()),
   location: v.optional(eventLocationValidator),
@@ -356,9 +367,14 @@ export const eventDocValidator = v.object({
   visibility: v.optional(
     v.union(v.literal("draft"), v.literal("published"), v.literal("hidden")),
   ),
+  sourceReceivedAt: v.optional(v.number()),
+  autoHiddenAt: v.optional(v.number()),
+  keptActiveAt: v.optional(v.number()),
   parseConfidence: v.optional(v.number()),
   parseWarnings: v.optional(v.array(v.string())),
   dedupeKey: v.optional(v.string()),
+  duplicateOfId: v.optional(v.id("events")),
+  duplicateReason: v.optional(v.string()),
   createdAt: v.optional(v.number()),
   updatedAt: v.optional(v.number()),
 });
