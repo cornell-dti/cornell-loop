@@ -3130,7 +3130,7 @@ function JoinRow({
   return (
     <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-64">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">{listserv.name}</span>
             <span className="text-[length:var(--font-size-body3)] text-[color:var(--color-text-muted)]">
@@ -3175,7 +3175,7 @@ function JoinRow({
             </div>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex max-w-full min-w-0 flex-wrap gap-2">
           {isSimplelists ? (
             // Simplelists puts a captcha behind its subscribe form, so a
             // person has to finish it. These buttons only remove the typing.
