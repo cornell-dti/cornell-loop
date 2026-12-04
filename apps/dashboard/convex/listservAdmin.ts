@@ -57,7 +57,7 @@ const GMAIL_SEND_URL =
   "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 
 /** Name submitted on the Simplelists subscribe form alongside the inbox address. */
-const SUBSCRIBER_DISPLAY_NAME = "Cornell Loop";
+const SUBSCRIBER_DISPLAY_NAME = "Cornell-Loop DTI";
 
 type CandidateInput = {
   email: string;

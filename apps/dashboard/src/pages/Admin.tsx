@@ -151,6 +151,9 @@ type OrgDraftFields = FunctionArgs<
   typeof api.orgEnrichment.publishDraft
 >["fields"];
 
+/** Name to type into the Simplelists subscribe form's "Full name" field. */
+const SUBSCRIBER_NAME = "Cornell-Loop DTI";
+
 type GmailStatus = {
   email: string;
   scopes: string[];
@@ -410,10 +413,6 @@ export default function Admin() {
   );
   const runParseNow = useAction(api.parser.runParseNow);
   const sendJoinEmail = useAction(api.listservAdmin.sendJoinEmail);
-  const submitSubscribe = useAction(
-    api.listservAdmin.submitSimplelistsSubscribe,
-  );
-
   const createOAuthNonce = useMutation(api.gmailOAuth.createOAuthNonce);
   const addCandidate = useMutation(api.listservAdmin.addCandidate);
   const approveCandidate = useMutation(api.listservAdmin.approveCandidate);
@@ -884,29 +883,7 @@ export default function Admin() {
               );
               if (sent) setJoinDraft(null);
             }}
-            onSubscribe={async (id) => {
-              // The action resolves with the failure reason rather than
-              // throwing, so the toast has to read the result — the row keeps
-              // rendering the subscribe URL either way.
-              try {
-                const result = await submitSubscribe({
-                  token,
-                  listservId: id,
-                });
-                showToast(
-                  result.ok
-                    ? "Subscribe form submitted. Watch Ingest for the confirmation email."
-                    : (result.error ??
-                        "Subscribe failed. Use the subscribe link instead."),
-                  result.ok,
-                );
-              } catch (e) {
-                showToast(
-                  e instanceof Error ? e.message : "Subscribe failed.",
-                  false,
-                );
-              }
-            }}
+            subscriberEmail={gmailStatus?.email ?? null}
             onRedetect={(id) =>
               act("Re-detected.", () =>
                 recomputeJoinStrategy({ token, listservId: id }),
@@ -2877,7 +2854,7 @@ function JoinTab({
   onPrepareJoin,
   onDraftChange,
   onSendJoin,
-  onSubscribe,
+  subscriberEmail,
   onRedetect,
   onStatusChange,
   onJoinStatusChange,
@@ -2891,7 +2868,7 @@ function JoinTab({
   onPrepareJoin: (draft: JoinDraft) => void;
   onDraftChange: (draft: JoinDraft | null) => void;
   onSendJoin: (e: FormEvent) => void;
-  onSubscribe: (id: Id<"listservs">) => Promise<void>;
+  subscriberEmail: string | null;
   onRedetect: (id: Id<"listservs">) => void;
   onStatusChange: (id: Id<"listservs">, status: Listserv["status"]) => void;
   onJoinStatusChange: (
@@ -2990,7 +2967,7 @@ function JoinTab({
                 listserv={l}
                 attempts={attemptsByListserv.get(l._id) ?? []}
                 onPrepare={() => onPrepareJoin(defaultJoinDraft(l))}
-                onSubscribe={() => onSubscribe(l._id)}
+                subscriberEmail={subscriberEmail}
                 onRedetect={() => onRedetect(l._id)}
                 onStatusChange={(status) => onStatusChange(l._id, status)}
                 onJoinStatusChange={(s) => onJoinStatusChange(l._id, s)}
@@ -3119,7 +3096,7 @@ function JoinRow({
   listserv,
   attempts,
   onPrepare,
-  onSubscribe,
+  subscriberEmail,
   onRedetect,
   onStatusChange,
   onJoinStatusChange,
@@ -3129,7 +3106,7 @@ function JoinRow({
   listserv: Listserv;
   attempts: JoinAttempt[];
   onPrepare: () => void;
-  onSubscribe: () => Promise<void>;
+  subscriberEmail: string | null;
   onRedetect: () => void;
   onStatusChange: (status: Listserv["status"]) => void;
   onJoinStatusChange: (joinStatus: Listserv["joinStatus"]) => void;
@@ -3137,7 +3114,12 @@ function JoinRow({
   onStrategyChange: (s: JoinStrategy) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [subscribing, setSubscribing] = useState(false);
+  const [copied, setCopied] = useState<"email" | "name" | null>(null);
+  const copyValue = async (kind: "email" | "name", value: string) => {
+    await navigator.clipboard.writeText(value);
+    setCopied(kind);
+    window.setTimeout(() => setCopied(null), 1500);
+  };
   const join = storedJoin(listserv);
   // Simplelists is web-interface only, so this row gets a subscribe button
   // rather than the email composer. The composer stays for every other
@@ -3148,7 +3130,7 @@ function JoinRow({
   return (
     <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-64">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">{listserv.name}</span>
             <span className="text-[length:var(--font-size-body3)] text-[color:var(--color-text-muted)]">
@@ -3193,25 +3175,38 @@ function JoinRow({
             </div>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex max-w-full min-w-0 flex-wrap gap-2">
           {isSimplelists ? (
-            <Btn
-              primary
-              // Disabled while in flight: each click POSTs the real
-              // lists.cornell.edu form, so a double-click sends two genuine
-              // subscription requests and produces two confirmation emails.
-              disabled={!listserv.subscribeUrl || subscribing}
-              onClick={async () => {
-                setSubscribing(true);
-                try {
-                  await onSubscribe();
-                } finally {
-                  setSubscribing(false);
-                }
-              }}
-            >
-              {subscribing ? "Submitting…" : "Submit subscribe form"}
-            </Btn>
+            // Simplelists puts a captcha behind its subscribe form, so a
+            // person has to finish it. These buttons only remove the typing.
+            <>
+              <Btn
+                primary
+                disabled={!listserv.subscribeUrl}
+                onClick={() => {
+                  if (listserv.subscribeUrl) {
+                    window.open(
+                      listserv.subscribeUrl,
+                      "_blank",
+                      "noopener,noreferrer",
+                    );
+                  }
+                }}
+              >
+                Open subscribe page
+              </Btn>
+              <Btn
+                disabled={!subscriberEmail}
+                onClick={() => {
+                  if (subscriberEmail) void copyValue("email", subscriberEmail);
+                }}
+              >
+                {copied === "email" ? "Copied" : "Copy email"}
+              </Btn>
+              <Btn onClick={() => void copyValue("name", SUBSCRIBER_NAME)}>
+                {copied === "name" ? "Copied" : "Copy name"}
+              </Btn>
+            </>
           ) : (
             <Btn primary onClick={onPrepare}>
               Prepare email
