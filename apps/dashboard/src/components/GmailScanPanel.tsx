@@ -6,7 +6,7 @@
  * Owns all of the scan's state (the `useGmailScan` hook, the follow/dismiss
  * mutations, and which matches the user has already decided on this
  * session) so both call sites — the onboarding "scan your Gmail" step and
- * the Profile page's "find clubs from Gmail" entry point — share one copy
+ * the Profile page's "scan my Gmail for existing subscriptions" entry point — share one copy
  * of that logic instead of each re-deriving it.
  */
 
@@ -24,7 +24,21 @@ const BODY2 =
   "text-[var(--font-size-body2)] leading-[var(--line-height-body2)] " +
   "tracking-[var(--letter-spacing-body2)]";
 
-export function GmailScanPanel() {
+export interface GmailScanPanelProps {
+  /** Label for the button that starts the scan. */
+  scanLabel?: string;
+  buttonVariant?: "primary" | "secondary";
+  buttonSize?: "sm" | "md";
+  /** Extra classes for the scan button, e.g. hover overrides. */
+  buttonClassName?: string;
+}
+
+export function GmailScanPanel({
+  scanLabel = "Scan my Gmail",
+  buttonVariant = "primary",
+  buttonSize = "md",
+  buttonClassName,
+}: GmailScanPanelProps) {
   const { status, matches, error, scan } = useGmailScan();
   const followMutation = useMutation(api.follows.follow);
   const dismissMutation = useMutation(api.gmailMatches.dismissSuggestion);
@@ -64,12 +78,12 @@ export function GmailScanPanel() {
     <div className="flex flex-col gap-[var(--space-4)]">
       {status === "idle" && (
         <Button
-          variant="primary"
-          size="md"
+          variant={buttonVariant}
+          size={buttonSize}
           onClick={scan}
-          className="self-start"
+          className={["self-start", buttonClassName].filter(Boolean).join(" ")}
         >
-          Scan my Gmail
+          {scanLabel}
         </Button>
       )}
 

@@ -13,7 +13,8 @@
  * greeting, save button, saved-state animation) and wires the form to
  * `users.updateProfile`.
  *
- * Also hosts a "Find clubs from Gmail" toggle (`GmailScanPanel`) — the same
+ * Also hosts a "Scan my Gmail for existing subscriptions" button
+ * (`GmailScanPanel`) — the same
  * optional listserv scan offered during onboarding, reachable here for
  * anyone who skipped it or wants to re-run it later.
  *
@@ -151,8 +152,6 @@ export function Profile({
   className,
   ...rest
 }: ProfileProps) {
-  const [showGmailScan, setShowGmailScan] = useState(false);
-
   return (
     <div
       className={[
@@ -251,14 +250,17 @@ export function Profile({
           </div>
 
           <div className="flex w-full flex-col items-start gap-[var(--space-3)]">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowGmailScan((prev) => !prev)}
-            >
-              {showGmailScan ? "Hide Gmail scan" : "Find clubs from Gmail"}
-            </Button>
-            {showGmailScan && <GmailScanPanel />}
+            <GmailScanPanel
+              scanLabel="Scan my Gmail for existing subscriptions"
+              buttonVariant="secondary"
+              buttonSize="sm"
+              // `!` so these win over the secondary variant's own hover styles.
+              buttonClassName={
+                "hover:bg-[var(--color-primary-700)]! " +
+                "hover:border-[var(--color-primary-700)]! " +
+                "hover:text-[color:var(--color-white)]!"
+              }
+            />
           </div>
         </>
       )}
